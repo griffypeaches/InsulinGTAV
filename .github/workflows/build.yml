@@ -1,0 +1,28 @@
+name: Build InsulinGTAV PS4 Plugin
+on: [push, workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: build with OpenOrbis toolchain
+        run: |
+          docker run --rm \
+            -u $(id -u):$(id -g) \
+            -e HOME=/tmp \
+            -v "$PWD":/ws -w /ws \
+            openorbisofficial/toolchain:latest bash -c '
+              set -x
+              command -v cmake >/dev/null || (apt-get update -qq && apt-get install -y -qq cmake ninja-build)
+              cmake -B build -S . -G Ninja \
+                -DCMAKE_TOOLCHAIN_FILE=cmake/oo-ps4-toolchain.cmake
+              cmake --build build -v
+              ls -la build
+            '
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: InsulinGTAV
+          path: build/*.prx
