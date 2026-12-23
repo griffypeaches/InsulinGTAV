@@ -1,4 +1,4 @@
-name: Build InsulinGTAV PS4 Plugin
+name: build
 on: [push, workflow_dispatch]
 
 jobs:
@@ -7,24 +7,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: build with OpenOrbis toolchain
+      - name: build
         run: |
-          docker run --rm \
-            -e HOME=/tmp \
-            -e UID=$(id -u) -e GID=$(id -g) \
+          docker run --rm --user 0:0 \
+            -e HOME=/root \
+            -e HOST_UID=$(id -u) -e HOST_GID=$(id -g) \
             -v "$PWD":/ws -w /ws \
             openorbisofficial/toolchain:latest bash -c '
-              set -x
-              apt-get update -qq && apt-get install -y -qq cmake ninja-build
-              find . -maxdepth 3 -iname "*toolchain*"
+              apt-get update -qq
+              apt-get install -y -qq cmake ninja-build
               cmake -B build -S . -G Ninja \
                 -DCMAKE_TOOLCHAIN_FILE=cmake/oo-ps4-toolchain.cmake
               cmake --build build -v
               ls -la build
-              chown -R $UID:$GID build
+              chown -R $HOST_UID:$HOST_GID build
             '
 
       - uses: actions/upload-artifact@v4
         with:
           name: InsulinGTAV
-          path: build/*.prx
+          path: |
+            build/*.prx
+            build/*.elf
