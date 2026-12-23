@@ -23,9 +23,12 @@ jobs:
               chown -R $HOST_UID:$HOST_GID build
             '
 
+      - name: rename to gruffmodz
+        run: |
+          mv build/*.prx build/gruffmodz.prx || true
+          ls -la build
+
       - uses: actions/upload-artifact@v4
         with:
-          name: InsulinGTAV
-          path: |
-            build/*.prx
-            build/*.elf
+          name: gruffmodz
+          path: build/gruffmodz.prx
