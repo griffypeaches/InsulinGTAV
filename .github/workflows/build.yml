@@ -16,11 +16,12 @@ jobs:
             openorbisofficial/toolchain:latest bash -c '
               set -e
               apt-get update -qq
-              apt-get install -y -qq ninja-build wget git llvm
+              apt-get install -y -qq ninja-build wget git libc6-dev
+              ls /usr/include/bits/libc-header-start.h
               wget -q -O /tmp/cmake.tgz https://github.com/Kitware/CMake/releases/download/v3.28.3/cmake-3.28.3-linux-x86_64.tar.gz
               mkdir -p /opt/cmake && tar xzf /tmp/cmake.tgz -C /opt/cmake --strip-components=1
               export PATH=/opt/cmake/bin:$PATH
-              which llvm-ar || ln -sf $(which ar) /usr/bin/llvm-ar
+              ln -sf /usr/bin/ar /usr/bin/llvm-ar
 
               git clone --depth 1 https://github.com/GoldHEN/GoldHEN_Plugins_SDK.git /tmp/gh
               cd /tmp/gh
@@ -31,13 +32,13 @@ jobs:
               mkdir -p "$OO_PS4_TOOLCHAIN/include/GoldHEN"
               cp "$HDR"/*.h "$OO_PS4_TOOLCHAIN/include/GoldHEN/"
 
-              printf "typedef unsigned short u_short;\ntypedef unsigned int u_int;\ntypedef unsigned char u_char;\ntypedef unsigned long u_long;\n" > /tmp/bsd.h
+              KH="$OO_PS4_TOOLCHAIN/include/orbis/_types/kernel.h"
+              grep -q "u_short" "$KH" || \
+                sed -i "1i typedef unsigned short u_short; typedef unsigned int u_int; typedef unsigned char u_char; typedef unsigned long u_long;" "$KH"
 
               cd /ws
               cmake -B build -S . -G Ninja \
-                -DCMAKE_TOOLCHAIN_FILE=/ws/cmake/oo-ps4-toolchain.cmake \
-                -DCMAKE_C_FLAGS="-include /tmp/bsd.h" \
-                -DCMAKE_CXX_FLAGS="-include /tmp/bsd.h"
+                -DCMAKE_TOOLCHAIN_FILE=/ws/cmake/oo-ps4-toolchain.cmake
               cmake --build build -v
               echo "=== OUTPUT ==="
               find build -iname "*.prx" -o -iname "*.elf"
