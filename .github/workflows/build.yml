@@ -16,24 +16,24 @@ jobs:
             openorbisofficial/toolchain:latest bash -c '
               set -e
               apt-get update -qq
-              apt-get install -y -qq ninja-build wget git
+              apt-get install -y -qq ninja-build wget git llvm
               wget -q -O /tmp/cmake.tgz https://github.com/Kitware/CMake/releases/download/v3.28.3/cmake-3.28.3-linux-x86_64.tar.gz
               mkdir -p /opt/cmake && tar xzf /tmp/cmake.tgz -C /opt/cmake --strip-components=1
               export PATH=/opt/cmake/bin:$PATH
+              which llvm-ar || ln -sf $(which ar) /usr/bin/llvm-ar
 
-              echo "OO_PS4_TOOLCHAIN=$OO_PS4_TOOLCHAIN"
               git clone --depth 1 https://github.com/GoldHEN/GoldHEN_Plugins_SDK.git /tmp/gh
               cd /tmp/gh
-              make -j$(nproc) || true
+              make -j$(nproc) || make -j$(nproc)
               echo "--- sdk outputs ---"
               find /tmp/gh -name "crtprx.o" -o -name "libGoldHEN_Hook.a"
               CRT=$(find /tmp/gh -name crtprx.o | head -1)
               HOOK=$(find /tmp/gh -name libGoldHEN_Hook.a | head -1)
-              cp "$CRT" "$OO_PS4_TOOLCHAIN/lib/"
-              cp "$HOOK" "$OO_PS4_TOOLCHAIN/lib/"
+              test -n "$CRT" && cp "$CRT" "$OO_PS4_TOOLCHAIN/lib/"
+              test -n "$HOOK" && cp "$HOOK" "$OO_PS4_TOOLCHAIN/lib/"
               mkdir -p "$OO_PS4_TOOLCHAIN/include/GoldHEN"
               find /tmp/gh -path "*include/GoldHEN*" -name "*.h" -exec cp {} "$OO_PS4_TOOLCHAIN/include/GoldHEN/" \;
-              ls -la "$OO_PS4_TOOLCHAIN/lib/crtprx.o" "$OO_PS4_TOOLCHAIN/include/GoldHEN/Common.h"
+              ls -la "$OO_PS4_TOOLCHAIN/lib/crtprx.o" "$OO_PS4_TOOLCHAIN/lib/libGoldHEN_Hook.a" "$OO_PS4_TOOLCHAIN/include/GoldHEN/Common.h"
 
               cd /ws
               cmake -B build -S . -G Ninja \
