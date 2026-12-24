@@ -27,16 +27,17 @@ jobs:
               make -j$(nproc) || make -j$(nproc)
               cp /tmp/gh/build/crtprx.o "$OO_PS4_TOOLCHAIN/lib/"
               cp /tmp/gh/libGoldHEN_Hook.a "$OO_PS4_TOOLCHAIN/lib/"
-
               HDR=$(dirname $(find /tmp/gh -name "Common.h" | head -1))
-              echo "HDRDIR=$HDR"
               mkdir -p "$OO_PS4_TOOLCHAIN/include/GoldHEN"
               cp "$HDR"/*.h "$OO_PS4_TOOLCHAIN/include/GoldHEN/"
-              ls "$OO_PS4_TOOLCHAIN/include/GoldHEN"
+
+              printf "typedef unsigned short u_short;\ntypedef unsigned int u_int;\ntypedef unsigned char u_char;\ntypedef unsigned long u_long;\n" > /tmp/bsd.h
 
               cd /ws
               cmake -B build -S . -G Ninja \
-                -DCMAKE_TOOLCHAIN_FILE=/ws/cmake/oo-ps4-toolchain.cmake
+                -DCMAKE_TOOLCHAIN_FILE=/ws/cmake/oo-ps4-toolchain.cmake \
+                -DCMAKE_C_FLAGS="-include /tmp/bsd.h" \
+                -DCMAKE_CXX_FLAGS="-include /tmp/bsd.h"
               cmake --build build -v
               echo "=== OUTPUT ==="
               find build -iname "*.prx" -o -iname "*.elf"
