@@ -17,7 +17,11 @@ jobs:
               set -e
               apt-get update -qq
               apt-get install -y -qq ninja-build wget git libc6-dev
+
+              # Ubuntu multiarch headers -> /usr/include so clang finds bits/*
+              for f in /usr/include/x86_64-linux-gnu/*; do ln -sfn "$f" /usr/include/; done
               ls /usr/include/bits/libc-header-start.h
+
               wget -q -O /tmp/cmake.tgz https://github.com/Kitware/CMake/releases/download/v3.28.3/cmake-3.28.3-linux-x86_64.tar.gz
               mkdir -p /opt/cmake && tar xzf /tmp/cmake.tgz -C /opt/cmake --strip-components=1
               export PATH=/opt/cmake/bin:$PATH
