@@ -53,6 +53,12 @@ jobs:
                 cat /tmp/notif.txt "$f" > /tmp/f.tmp && mv /tmp/f.tmp "$f"
               done
 
+              for f in $(grep -rl "sceKernelSendNotificationRequest(0" /ws/src 2>/dev/null); do
+                echo "notif-call $f"
+                sed -i "s|sceKernelSendNotificationRequest(0, &req, sizeof(req), 0);|((int(*)(int,void*,unsigned long,int))sceKernelSendNotificationRequest)(0, \&req, sizeof(req), 0);|" "$f"
+              done
+              sed -i "/^p$/d" /ws/src/InsulinGTAV.cpp
+
               echo "########## CONFIGURE ##########"
               cd /ws
               rm -rf build
