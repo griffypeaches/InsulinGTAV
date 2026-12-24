@@ -39,11 +39,7 @@ jobs:
                 sed -i "1i typedef unsigned short u_short; typedef unsigned int u_int; typedef unsigned char u_char; typedef unsigned long u_long;" "$KH"
               done
 
-              # SDK declares these with 0 args -> make them variadic so real calls compile
-              for L in /lib/OpenOrbisSDK/include/orbis/libkernel.h; do
-                sed -i -E "s/void (sceKernelGetModuleList|sceKernelGetModuleInfo|sceKernelSendNotificationRequest)\(\);/void \1(...);/" "$L"
-                grep -n "sceKernelGetModuleList\|sceKernelGetModuleInfo\|sceKernelSendNotificationRequest" "$L" | head
-              done
+              sed -i -E "s/void (sceKernelGetModuleList|sceKernelGetModuleInfo|sceKernelSendNotificationRequest)\(\);/void \1(...);/" /lib/OpenOrbisSDK/include/orbis/libkernel.h
 
               for f in $(grep -rl "\[\]()" /ws/src 2>/dev/null); do
                 printf "#ifndef _GRUFF_NOOP_DEFINED\n#define _GRUFF_NOOP_DEFINED\nstatic inline void _gruff_noop(){}\n#endif\n" > /tmp/hdr.txt
@@ -55,20 +51,19 @@ jobs:
 
               for f in $(grep -rl "NotificationRequest" /ws/src 2>/dev/null); do
                 case "$f" in *InsulinGTAV.cpp) continue;; esac
-                grep -q "_GRUFF_NOTIF_H" "$f" && continue
-                sed -i "/_GRUFF_NOTIF_H/d" "$f"
+                sed -i "/#ifndef _GRUFF_NOTIF_H/,/#endif/d" "$f"
                 cat /tmp/notif.txt "$f" > /tmp/f.tmp && mv /tmp/f.tmp "$f"
+                echo "notif-reset $f"
               done
 
               sed -i "/^p$/d" /ws/src/InsulinGTAV.cpp
 
-              echo "########## CONFIGURE ##########"
               cd /ws
               rm -rf build
               cmake -B build -S . -G Ninja \
                 -DCMAKE_TOOLCHAIN_FILE=/ws/cmake/oo-ps4-toolchain.cmake > /ws/build.log 2>&1
-              echo "########## BUILD ##########"
-              cmake --build build -v >> /ws/build.log 2>&1 || true
+              cmake --build build -v -- -k 0 >> /ws/build.log 2>&1 || true
+
               echo "########## ERRORS ##########"
               grep -n "error:" /ws/build.log | head -40
               echo "########## FILES ##########"
