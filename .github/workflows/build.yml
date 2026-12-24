@@ -45,23 +45,7 @@ jobs:
                 sed -i -E "s/\[\]\(\)[[:space:]]*\{[[:space:]]*\}/\&_gruff_noop/g" "$f"
               done
 
-              cat > /tmp/notif.txt <<EOF
-              #ifndef _GRUFF_NOTIF_H
-              #define _GRUFF_NOTIF_H
-              enum { NotificationRequest = 0 };
-              typedef struct {
-                  int32_t type;
-                  int32_t reqId;
-                  int32_t targetId;
-                  int32_t userAction;
-                  int32_t useIconImageUri;
-                  char message[1024];
-                  char iconUri[1024];
-                  int32_t unk;
-                  char unk2[1024];
-              } OrbisNotificationRequest;
-              #endif
-              EOF
+              printf "%s\n" "#ifndef _GRUFF_NOTIF_H" "#define _GRUFF_NOTIF_H" "enum { NotificationRequest = 0 };" "typedef struct {" "  int32_t type;" "  int32_t reqId;" "  int32_t targetId;" "  int32_t userAction;" "  int32_t useIconImageUri;" "  char message[1024];" "  char iconUri[1024];" "  int32_t unk;" "  char unk2[1024];" "} OrbisNotificationRequest;" "#endif" > /tmp/notif.txt
 
               for f in $(grep -rl "NotificationRequest" /ws/src 2>/dev/null); do
                 case "$f" in *InsulinGTAV.cpp) continue;; esac
@@ -69,19 +53,21 @@ jobs:
                 cat /tmp/notif.txt "$f" > /tmp/f.tmp && mv /tmp/f.tmp "$f"
               done
 
+              echo "########## CONFIGURE ##########"
               cd /ws
               rm -rf build
               cmake -B build -S . -G Ninja \
                 -DCMAKE_TOOLCHAIN_FILE=/ws/cmake/oo-ps4-toolchain.cmake > /ws/build.log 2>&1
+              echo "########## BUILD ##########"
               cmake --build build -v >> /ws/build.log 2>&1 || true
-
               echo "########## TAIL ##########"
-              tail -40 /ws/build.log
+              tail -30 /ws/build.log
               echo "########## FIND ##########"
               find /ws/build -type f \( -name "*.prx" -o -name "*.elf" -o -name "*.oelf" \) | head -20
-              echo "########## LS ##########"
-              ls -la /ws/build | head -30
+              echo "########## DONE ##########"
               chown -R $HOST_UID:$HOST_GID /ws/build /ws/build.log
+
+              grep -q "error:" /ws/build.log && exit 1 || exit 0
             '
 
       - uses: actions/upload-artifact@v4
