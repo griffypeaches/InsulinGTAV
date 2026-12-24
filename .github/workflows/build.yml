@@ -58,7 +58,7 @@ jobs:
               sed -i "/^p$/d" /ws/src/InsulinGTAV.cpp
 
               cd /ws
-              rm -rf build gruffmodz.prx gruffmodz.elf gruffmodz.oelf fs.txt
+              rm -rf build gruffmodz.prx gruffmodz.elf fs.txt
               cmake -B build -S . -G Ninja \
                 -DCMAKE_TOOLCHAIN_FILE=/ws/cmake/oo-ps4-toolchain.cmake > /ws/build.log 2>&1
               cmake --build build -v -- -k 0 >> /ws/build.log 2>&1 || true
@@ -66,42 +66,47 @@ jobs:
               echo "########## ERRORS ##########"
               grep -n "error:" /ws/build.log | head -40
 
-              ELF=$(find /ws/build -maxdepth 1 -type f -name "InsulinGTAV" | head -1)
-              echo "ELF=$ELF"
-              cp "$ELF" /ws/gruffmodz.elf 2>/dev/null || true
+              echo "########## ALL BUILT FILES ##########"
+              find /ws/build -type f ! -name "*.obj" ! -name "*.d" ! -name "*.cmake" | head -20
 
               {
-                echo "=== FIND CF ==="
-                find / -type f -name "create-fself*" 2>/dev/null | head -20
-                CF=$(find / -type f -name "create-fself" 2>/dev/null | head -1)
-                echo "CF=$CF"
-                if [ -n "$CF" ]; then
-                  chmod +x "$CF"
-                  echo "=== CF USAGE ==="
-                  "$CF" 2>&1 | head -20 || true
-                  echo "=== CF RUN 1 ==="
-                  "$CF" -in="$ELF" --out=/ws/gruffmodz.oelf --lib=/ws/gruffmodz.prx --paid=0x3800000000000011 2>&1 || true
+                echo "=== ELF SEARCH ==="
+                ELF=$(find /ws/build -type f -name "InsulinGTAV" | head -1)
+                if [ -z "$ELF" ]; then
+                  ELF=$(find /ws/build -type f -size +500k ! -name "*.oelf" | head -1)
+                fi
+                echo "ELF=$ELF"
+                ls -la "$ELF" || true
+                cp "$ELF" /ws/gruffmodz.elf 2>/dev/null || true
+
+                echo "=== MAKEFSELF ==="
+                git clone --depth 1 https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain.git /tmp/oo 2>&1 | tail -1 || true
+                MF=/tmp/oo/scripts/make_fself.py
+                echo "MF=$MF"
+                ls -la "$MF" || true
+                if [ -n "$ELF" ] && [ -f "$MF" ]; then
+                  echo "--- run: paid npdrm_dynlib ---"
+                  python3 "$MF" "$ELF" /ws/gruffmodz.prx --paid 0x3800000000000011 --ptype npdrm_dynlib
+                  echo "rc=$?"
                   if [ ! -f /ws/gruffmodz.prx ]; then
-                    echo "=== CF RUN 2 ==="
-                    "$CF" -in="$ELF" -out=/ws/gruffmodz.oelf --lib=/ws/gruffmodz.prx --paid=0x3800000000000011 2>&1 || true
+                    echo "--- run: plain ---"
+                    python3 "$MF" "$ELF" /ws/gruffmodz.prx
+                    echo "rc=$?"
+                  fi
+                  if [ ! -f /ws/gruffmodz.prx ]; then
+                    echo "--- run: fake ---"
+                    python3 "$MF" "$ELF" /ws/gruffmodz.prx --ptype fake
+                    echo "rc=$?"
                   fi
                 fi
-                if [ ! -f /ws/gruffmodz.prx ]; then
-                  echo "=== MAKEFSELF ==="
-                  git clone --depth 1 https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain.git /tmp/oo 2>&1 | tail -2 || true
-                  MF=$(find /tmp/oo -name "make_fself.py" 2>/dev/null | head -1)
-                  echo "MF=$MF"
-                  if [ -n "$MF" ]; then
-                    python3 "$MF" "$ELF" /ws/gruffmodz.prx 2>&1 | tail -20 || true
-                  fi
-                fi
+
                 echo "=== RESULT ==="
-                ls -la /ws/gruffmodz.prx /ws/gruffmodz.oelf 2>/dev/null || echo "STILL NO PRX"
+                ls -la /ws/gruffmodz.prx 2>/dev/null || echo "NO PRX"
                 file /ws/gruffmodz.prx 2>/dev/null || true
-                xxd -l 16 /ws/gruffmodz.prx 2>/dev/null || true
+                dd if=/ws/gruffmodz.prx bs=1 count=16 2>/dev/null | od -An -tx1 || true
               } > /ws/fs.txt 2>&1
 
-              tail -60 /ws/fs.txt
+              cat /ws/fs.txt
               chown -R $HOST_UID:$HOST_GID /ws 2>/dev/null || true
 
               grep -q "error:" /ws/build.log && exit 1 || exit 0
@@ -122,6 +127,5 @@ jobs:
           path: |
             gruffmodz.prx
             gruffmodz.elf
-            gruffmodz.oelf
             fs.txt
             build/**
