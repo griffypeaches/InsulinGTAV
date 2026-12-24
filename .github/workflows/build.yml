@@ -41,13 +41,12 @@ jobs:
                 head -3 "$KH"
               done
 
-              # mini-STL mangles no-op lambdas identically -> replace with a real function
               for f in $(grep -rl "\[\]()" /ws/src 2>/dev/null); do
                 echo "lambda-fix $f"
-                sed -i "1i static inline void _gruff_noop(){}" "$f"
+                printf "#ifndef _GRUFF_NOOP_DEFINED\n#define _GRUFF_NOOP_DEFINED\nstatic inline void _gruff_noop(){}\n#endif\n" > /tmp/hdr.txt
+                cat /tmp/hdr.txt "$f" > /tmp/f.tmp && mv /tmp/f.tmp "$f"
                 sed -i -E "s/\[\]\(\)[[:space:]]*\{[[:space:]]*\}/\&_gruff_noop/g" "$f"
               done
-              grep -rn "_gruff_noop" /ws/src | head -20
 
               cd /ws
               cmake -B build -S . -G Ninja \
