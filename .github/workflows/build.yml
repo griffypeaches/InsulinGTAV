@@ -36,13 +36,10 @@ jobs:
               cp "$HDR"/*.h "$OO_PS4_TOOLCHAIN/include/GoldHEN/"
 
               for KH in $(find / -name "kernel.h" -path "*orbis*" 2>/dev/null); do
-                echo "patching $KH"
                 sed -i "1i typedef unsigned short u_short; typedef unsigned int u_int; typedef unsigned char u_char; typedef unsigned long u_long;" "$KH"
-                head -3 "$KH"
               done
 
               for f in $(grep -rl "\[\]()" /ws/src 2>/dev/null); do
-                echo "lambda-fix $f"
                 printf "#ifndef _GRUFF_NOOP_DEFINED\n#define _GRUFF_NOOP_DEFINED\nstatic inline void _gruff_noop(){}\n#endif\n" > /tmp/hdr.txt
                 cat /tmp/hdr.txt "$f" > /tmp/f.tmp && mv /tmp/f.tmp "$f"
                 sed -i -E "s/\[\]\(\)[[:space:]]*\{[[:space:]]*\}/\&_gruff_noop/g" "$f"
@@ -51,13 +48,28 @@ jobs:
               cd /ws
               cmake -B build -S . -G Ninja \
                 -DCMAKE_TOOLCHAIN_FILE=/ws/cmake/oo-ps4-toolchain.cmake
-              cmake --build build -v
-              echo "=== OUTPUT ==="
+              cmake --build build -v -- -k 0 > /tmp/build.log 2>&1 || true
+
+              echo ""
+              echo "############ ERRORS ############"
+              grep -n "error:" /tmp/build.log | head -80
+              echo "############ ERROR FILES ############"
+              grep -B2 "error:" /tmp/build.log | grep -o "/ws/src[^:]*" | sort -u
+              echo "############ PRX ############"
               find build -iname "*.prx" -o -iname "*.elf"
               chown -R $HOST_UID:$HOST_GID build
+
+              grep -q "error:" /tmp/build.log && exit 1 || exit 0
             '
 
       - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-log
+          path: /tmp/build.log
+
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: gruffmodz
           path: |
