@@ -39,6 +39,12 @@ jobs:
                 sed -i "1i typedef unsigned short u_short; typedef unsigned int u_int; typedef unsigned char u_char; typedef unsigned long u_long;" "$KH"
               done
 
+              # SDK declares these with 0 args -> make them variadic so real calls compile
+              for L in /lib/OpenOrbisSDK/include/orbis/libkernel.h; do
+                sed -i -E "s/void (sceKernelGetModuleList|sceKernelGetModuleInfo|sceKernelSendNotificationRequest)\(\);/void \1(...);/" "$L"
+                grep -n "sceKernelGetModuleList\|sceKernelGetModuleInfo\|sceKernelSendNotificationRequest" "$L" | head
+              done
+
               for f in $(grep -rl "\[\]()" /ws/src 2>/dev/null); do
                 printf "#ifndef _GRUFF_NOOP_DEFINED\n#define _GRUFF_NOOP_DEFINED\nstatic inline void _gruff_noop(){}\n#endif\n" > /tmp/hdr.txt
                 cat /tmp/hdr.txt "$f" > /tmp/f.tmp && mv /tmp/f.tmp "$f"
@@ -54,10 +60,6 @@ jobs:
                 cat /tmp/notif.txt "$f" > /tmp/f.tmp && mv /tmp/f.tmp "$f"
               done
 
-              for f in $(grep -rl "sceKernelSendNotificationRequest(0" /ws/src 2>/dev/null); do
-                echo "notif-call $f"
-                sed -i "s|sceKernelSendNotificationRequest(0, &req, sizeof(req), 0);|((int(*)(int,void*,unsigned long,int))sceKernelSendNotificationRequest)(0, \&req, sizeof(req), 0);|" "$f"
-              done
               sed -i "/^p$/d" /ws/src/InsulinGTAV.cpp
 
               echo "########## CONFIGURE ##########"
@@ -67,8 +69,10 @@ jobs:
                 -DCMAKE_TOOLCHAIN_FILE=/ws/cmake/oo-ps4-toolchain.cmake > /ws/build.log 2>&1
               echo "########## BUILD ##########"
               cmake --build build -v >> /ws/build.log 2>&1 || true
-              echo "########## TAIL ##########"
-              tail -30 /ws/build.log
+              echo "########## ERRORS ##########"
+              grep -n "error:" /ws/build.log | head -40
+              echo "########## FILES ##########"
+              grep -B3 "error:" /ws/build.log | grep -o "/ws/src[^:]*" | sort -u | head -20
               echo "########## FIND ##########"
               find /ws/build -type f \( -name "*.prx" -o -name "*.elf" -o -name "*.oelf" \) | head -20
               echo "########## DONE ##########"
