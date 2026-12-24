@@ -8,8 +8,22 @@
 
 namespace gruff {
 
-// SHIM 1 - pad. return current button mask. 0 = draws but ignores pad.
-static unsigned int pad_mask() { return 0; }
+extern "C" {
+  int scePadGetHandle(int userId, int type, int index);
+  int scePadReadState(int handle, void* data);
+}
+
+static unsigned int pad_mask() {
+    static int h = -2;
+    if (h == -2) h = scePadGetHandle(0, 0, 0);
+    if (h < 0) return 0;
+    unsigned char buf[64];
+    memset(buf, 0, sizeof buf);
+    if (scePadReadState(h, buf) != 0) return 0;
+    unsigned int buttons = 0;
+    memcpy(&buttons, buf, 4);
+    return buttons;
+}
 
 static inline float NX(float x) { return x / 1920.f; }
 static inline float NY(float y) { return y / 1080.f; }
@@ -30,7 +44,7 @@ static inline void rect(float x, float y, float w, float h, color_rgba c) {
     menu::renderer::draw_rect({ NX(x), NY(y) }, { NX(w), NY(h) }, c);
 }
 static inline void text(float x, float y, float sc, color_rgba c, const char* s) {
-    menu::renderer::draw_text(s, { NX(x), NY(y) }, sc, FONT, c, JUSTIFY_LEFT);
+    menu::renderer::draw_text(stl::string(s), { NX(x), NY(y) }, sc, FONT, c, JUSTIFY_LEFT);
 }
 static inline void hl(float x1, float x2, float y, color_rgba c) { rect(x1, y, x2 - x1, 1.f, c); }
 static inline void vl(float x, float y1, float y2, color_rgba c) { rect(x, y1, 1.f, y2 - y1, c); }
@@ -107,7 +121,6 @@ static void sld(float x, float y, float w, unsigned char v, color_rgba c) {
     rect(x, y + 6, w * (v / 255.f), 6, c);
     rect(x + w * (v / 255.f) - 1, y + 2, 2, 14, color_rgba(255, 255, 255, 255));
 }
-static const char* ON(bool b) { return b ? "ON" : "OFF"; }
 
 static void row(int i, int sel, const char* label, const char* val) {
     float y = 200 + i * 32;
@@ -149,27 +162,31 @@ static const char* kWeather[13] = {
 struct State {
     bool open = true;
     int  page = 0;
-    int  sel[6] = { 0, 0, 0, 0, 0, 0 };
-    int  spIdx = 0;
+    int  sel[8] = { 0,0,0,0,0,0,0,0 };
+    int  spIdx = 0, tpIdx = 0, outIdx = 0;
     bool god = false, nw = false, run = false, jump = false, stam = false;
+    bool noclip = false, autoheal = false;
     bool ammo = false, exp = false, norel = false;
     int  wea = 0;
-    bool fw = false, hud = false;
+    bool fw = false, hud = false, autoTp = false;
     unsigned char pr = 255, pg = 0, pb = 0;
     unsigned char eng = 4, brk = 3, gbx = 3, spn = 4, arm = 4;
-    unsigned char tint = 5, live = 0;
-    bool rgbp = true, turbo = true;
+    unsigned char tint = 5, live = 0, plate = 0;
+    bool rgbp = true, rgbsec = false, turbo = true;
 };
 static State S;
 
-static const char* kPg[6] = { "PLAYER", "SPAWN", "CUSTOMIZE", "WEAPONS", "WORLD", "RECOVERY" };
-static const int   kIt[6] = { 5, 1, 9, 4, 4, 8 };
+static const char* kPg[8] = {
+    "PLAYER", "SPAWN", "CUSTOMIZE", "WEAPONS",
+    "WORLD", "TELEPORT", "OUTFIT", "RECOVERY"
+};
+static const int kIt[8] = { 7, 1, 15, 5, 5, 8, 8, 9 };
 
 #define B_UP 0x0010
 #define B_RT 0x0020
 #define B_DN 0x0040
 #define B_LT 0x0080
-#define B_L1 0x0400
+#define B_L1 0x0100
 #define B_CI 0x2000
 #define B_X  0x4000
 
@@ -186,45 +203,62 @@ static void input() {
 
     if (hit(B_DN)) { s = (s + 1) % n; S.sel[S.page] = s; }
     if (hit(B_UP)) { s = (s + n - 1) % n; S.sel[S.page] = s; }
-    if (hit(B_RT)) S.page = (S.page + 1) % 6;
-    if (hit(B_LT)) S.page = (S.page + 5) % 6;
+    if (hit(B_RT)) S.page = (S.page + 1) % 8;
+    if (hit(B_LT)) S.page = (S.page + 7) % 8;
 
     bool ok = hit(B_X);
 
     if (S.page == 1) {
         if (hit(B_DN)) S.spIdx = (S.spIdx + 1) % kVN;
         if (hit(B_UP)) S.spIdx = (S.spIdx + kVN - 1) % kVN;
-    } else if (ok) {
-        switch (S.page) {
-            case 0:
-                if (s == 0) S.god ^= 1;
-                if (s == 1) S.nw ^= 1;
-                if (s == 2) S.run ^= 1;
-                if (s == 3) S.jump ^= 1;
-                if (s == 4) S.stam ^= 1;
-                break;
-            case 2:
-                if (s == 1) S.pr = (unsigned char)((S.pr + 1) % 256);
-                if (s == 2) S.pg = (unsigned char)((S.pg + 1) % 256);
-                if (s == 3) S.pb = (unsigned char)((S.pb + 1) % 256);
-                if (s == 4) S.rgbp ^= 1;
-                if (s == 5) S.eng = (unsigned char)((S.eng + 1) % 5);
-                if (s == 6) S.turbo ^= 1;
-                if (s == 7) S.tint = (unsigned char)((S.tint + 1) % 7);
-                if (s == 8) S.live = (unsigned char)((S.live + 1) % 20);
-                break;
-            case 3:
-                if (s == 0) S.ammo ^= 1;
-                if (s == 1) S.exp ^= 1;
-                if (s == 2) S.norel ^= 1;
-                break;
-            case 4:
-                if (s == 0) S.wea = (S.wea + 1) % 13;
-                if (s == 1) S.fw ^= 1;
-                if (s == 3) S.hud ^= 1;
-                break;
-            default: break;
-        }
+        return;
+    }
+    if (!ok) return;
+
+    switch (S.page) {
+        case 0:
+            if (s == 0) S.god ^= 1;
+            if (s == 1) S.nw ^= 1;
+            if (s == 2) S.run ^= 1;
+            if (s == 3) S.jump ^= 1;
+            if (s == 4) S.stam ^= 1;
+            if (s == 5) S.noclip ^= 1;
+            if (s == 6) S.autoheal ^= 1;
+            break;
+        case 2:
+            if (s == 1) S.pr = (unsigned char)((S.pr + 1) % 256);
+            if (s == 2) S.pg = (unsigned char)((S.pg + 1) % 256);
+            if (s == 3) S.pb = (unsigned char)((S.pb + 1) % 256);
+            if (s == 4) S.rgbp ^= 1;
+            if (s == 5) S.rgbsec ^= 1;
+            if (s == 6) S.eng = (unsigned char)((S.eng + 1) % 5);
+            if (s == 7) S.brk = (unsigned char)((S.brk + 1) % 4);
+            if (s == 8) S.gbx = (unsigned char)((S.gbx + 1) % 4);
+            if (s == 9) S.spn = (unsigned char)((S.spn + 1) % 5);
+            if (s == 10) S.arm = (unsigned char)((S.arm + 1) % 5);
+            if (s == 11) S.turbo ^= 1;
+            if (s == 12) S.tint = (unsigned char)((S.tint + 1) % 7);
+            if (s == 13) S.live = (unsigned char)((S.live + 1) % 20);
+            if (s == 14) S.plate = (unsigned char)((S.plate + 1) % 5);
+            break;
+        case 3:
+            if (s == 0) S.ammo ^= 1;
+            if (s == 1) S.exp ^= 1;
+            if (s == 2) S.norel ^= 1;
+            break;
+        case 4:
+            if (s == 0) S.wea = (S.wea + 1) % 13;
+            if (s == 1) S.fw ^= 1;
+            if (s == 3) S.hud ^= 1;
+            break;
+        case 5:
+            if (s == 7) S.autoTp ^= 1;
+            else S.tpIdx = s;
+            break;
+        case 6:
+            S.outIdx = s;
+            break;
+        default: break;
     }
 }
 
@@ -237,15 +271,15 @@ static void draw() {
     scan(X + 4, Y + 4, W - 8, H - 8);
 
     title(X + 20, Y + 14, 3.2f);
-    text(X + 20, Y + 56, 0.30f, C_DIM, "GTA V // 1.57");
+    text(X + 20, Y + 56, 0.30f, C_DIM, "GTA V // 1.57 // GRUFFMODZ");
 
     float tx = X + 16;
-    for (int i = 0; i < 6; ++i) {
+    for (int i = 0; i < 8; ++i) {
         bool a = (i == S.page);
-        text(tx, Y + 80, 0.34f, a ? C_CYAN : C_DIM, kPg[i]);
-        float w = 8.f * (float)strlen(kPg[i]) * 0.62f;
-        if (a) rect(tx, Y + 102, w, 2, C_CYAN);
-        tx += w + 14;
+        text(tx, Y + 80, 0.30f, a ? C_CYAN : C_DIM, kPg[i]);
+        float w = 8.f * (float)strlen(kPg[i]) * 0.55f;
+        if (a) rect(tx, Y + 100, w, 2, C_CYAN);
+        tx += w + 12;
     }
 
     char b[64];
@@ -258,6 +292,8 @@ static void draw() {
             rp(2, s, "FAST RUN", S.run);
             rp(3, s, "SUPER JUMP", S.jump);
             rp(4, s, "INFINITE STAMINA", S.stam);
+            rp(5, s, "NO CLIP", S.noclip);
+            rp(6, s, "AUTO HEAL", S.autoheal);
             break;
         case 1:
             for (int i = -3; i <= 3; ++i) {
@@ -276,41 +312,67 @@ static void draw() {
             rs(2, s, "  G", S.pg, C_OK);
             rs(3, s, "  B", S.pb, C_CYAN);
             rp(4, s, "  RGB PRIMARY", S.rgbp);
-            snprintf(b, sizeof b, "LV %u", (unsigned)S.eng);
-            row(5, s, "ENGINE", b);
-            rp(6, s, "TURBO", S.turbo);
-            snprintf(b, sizeof b, "%u", (unsigned)S.tint);
-            row(7, s, "WINDOW TINT", b);
-            snprintf(b, sizeof b, "%u", (unsigned)S.live);
-            row(8, s, "LIVERY", b);
+            rp(5, s, "  RGB SECONDARY", S.rgbsec);
+            snprintf(b, sizeof b, "LV %u", (unsigned)S.eng); row(6, s, "ENGINE", b);
+            snprintf(b, sizeof b, "LV %u", (unsigned)S.brk); row(7, s, "BRAKES", b);
+            snprintf(b, sizeof b, "LV %u", (unsigned)S.gbx); row(8, s, "GEARBOX", b);
+            snprintf(b, sizeof b, "LV %u", (unsigned)S.spn); row(9, s, "SUSPENSION", b);
+            snprintf(b, sizeof b, "LV %u", (unsigned)S.arm); row(10, s, "ARMOUR", b);
+            rp(11, s, "TURBO", S.turbo);
+            snprintf(b, sizeof b, "%u", (unsigned)S.tint); row(12, s, "WINDOW TINT", b);
+            snprintf(b, sizeof b, "%u", (unsigned)S.live); row(13, s, "LIVERY", b);
+            snprintf(b, sizeof b, "%u", (unsigned)S.plate); row(14, s, "PLATE STYLE", b);
             break;
         case 3:
             row(0, s, "GIVE ALL WEAPONS", "");
             rp(1, s, "INFINITE AMMO", S.ammo);
             rp(2, s, "EXPLOSIVE AMMO", S.exp);
             rp(3, s, "NO RELOAD", S.norel);
+            row(4, s, "GIVE RPG", "");
             break;
         case 4:
             row(0, s, "WEATHER", kWeather[S.wea]);
             rp(1, s, "FREEZE WEATHER", S.fw);
             row(2, s, "TIME FORWARD", "");
             rp(3, s, "HIDE HUD", S.hud);
+            row(4, s, "FPS OVERLAY", "ON");
             break;
         case 5:
+            row(0, s, "WAYPOINT", "");
+            row(1, s, "AIRPORT", "");
+            row(2, s, "MAZE BANK", "");
+            row(3, s, "MOUNT CHILIAD", "");
+            row(4, s, "NORTH YANKTON", "");
+            row(5, s, "VINEWOOD", "");
+            row(6, s, "BEACH", "");
+            rp(7, s, "AUTO TELEPORT", S.autoTp);
+            break;
+        case 6:
+            row(0, s, "CHANGE MODEL", "");
+            row(1, s, "SUIT", "");
+            row(2, s, "JOGGERS", "");
+            row(3, s, "NO SHIRT", "");
+            row(4, s, "RANDOM OUTFIT", "");
+            row(5, s, "SAVE OUTFIT", "");
+            row(6, s, "LOAD OUTFIT", "");
+            row(7, s, "RESET SKIN", "");
+            break;
+        case 7:
             row(0, s, "UNLOCK ALL", "");
             row(1, s, "UNLOCK WEAPONS", "");
             row(2, s, "UNLOCK TATTOOS", "");
             row(3, s, "UNLOCK CLOTHING", "");
             row(4, s, "UNLOCK VEHICLE MODS", "");
             row(5, s, "COMPLETE HEISTS", "");
-            row(6, s, "SET RANK", "8000");
-            row(7, s, "MAX CASH", "2,000,000,000");
+            row(6, s, "MAX SKILLS", "");
+            row(7, s, "SET RANK", "8000");
+            row(8, s, "MAX CASH", "2,000,000,000");
             break;
         default: break;
     }
 
     hl(X + 16, X + W - 16, Y + H - 34, C_MAG);
-    snprintf(b, sizeof b, "<%02d/06>", S.page + 1);
+    snprintf(b, sizeof b, "<%02d/08>", S.page + 1);
     text(X + 22, Y + H - 28, 0.30f, C_CYAN, b);
     text(X + 130, Y + H - 28, 0.30f, C_DIM, "L1+CIRCLE  CLOSE");
 }
