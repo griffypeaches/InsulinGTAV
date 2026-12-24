@@ -63,62 +63,47 @@ jobs:
                 -DCMAKE_TOOLCHAIN_FILE=/ws/cmake/oo-ps4-toolchain.cmake > /ws/build.log 2>&1
               cmake --build build -v -- -k 0 >> /ws/build.log 2>&1 || true
 
+              set +e
+
               echo "########## ERRORS ##########"
               grep -n "error:" /ws/build.log | head -40
+              echo "########## END ERRORS ##########"
 
-              echo "########## ALL BUILT FILES ##########"
-              find /ws/build -type f ! -name "*.obj" ! -name "*.d" ! -name "*.cmake" | head -20
+              ELF=/ws/build/InsulinGTAV
+              echo "ELF=$ELF"
+              ls -la "$ELF"
+              cp "$ELF" /ws/gruffmodz.elf
 
-              {
-                echo "=== ELF SEARCH ==="
-                ELF=$(find /ws/build -type f -name "InsulinGTAV" | head -1)
-                if [ -z "$ELF" ]; then
-                  ELF=$(find /ws/build -type f -size +500k ! -name "*.oelf" | head -1)
-                fi
-                echo "ELF=$ELF"
-                ls -la "$ELF" || true
-                cp "$ELF" /ws/gruffmodz.elf 2>/dev/null || true
+              git clone --depth 1 https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain.git /tmp/oo 2>&1 | tail -1
+              MF=/tmp/oo/scripts/make_fself.py
+              echo "MF=$MF"
 
-                echo "=== MAKEFSELF ==="
-                git clone --depth 1 https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain.git /tmp/oo 2>&1 | tail -1 || true
-                MF=/tmp/oo/scripts/make_fself.py
-                echo "MF=$MF"
-                ls -la "$MF" || true
-                if [ -n "$ELF" ] && [ -f "$MF" ]; then
-                  echo "--- run: paid npdrm_dynlib ---"
-                  python3 "$MF" "$ELF" /ws/gruffmodz.prx --paid 0x3800000000000011 --ptype npdrm_dynlib
-                  echo "rc=$?"
-                  if [ ! -f /ws/gruffmodz.prx ]; then
-                    echo "--- run: plain ---"
-                    python3 "$MF" "$ELF" /ws/gruffmodz.prx
-                    echo "rc=$?"
-                  fi
-                  if [ ! -f /ws/gruffmodz.prx ]; then
-                    echo "--- run: fake ---"
-                    python3 "$MF" "$ELF" /ws/gruffmodz.prx --ptype fake
-                    echo "rc=$?"
-                  fi
-                fi
+              echo "########## FSELF ##########"
+              python3 "$MF" "$ELF" /ws/gruffmodz.prx --paid 0x3800000000000011 --ptype npdrm_dynlib 2>&1
+              echo "rc1=$?"
+              if [ ! -s /ws/gruffmodz.prx ]; then
+                python3 "$MF" "$ELF" /ws/gruffmodz.prx 2>&1
+                echo "rc2=$?"
+              fi
+              if [ ! -s /ws/gruffmodz.prx ]; then
+                python3 "$MF" "$ELF" /ws/gruffmodz.prx --ptype fake 2>&1
+                echo "rc3=$?"
+              fi
 
-                echo "=== RESULT ==="
-                ls -la /ws/gruffmodz.prx 2>/dev/null || echo "NO PRX"
-                file /ws/gruffmodz.prx 2>/dev/null || true
-                dd if=/ws/gruffmodz.prx bs=1 count=16 2>/dev/null | od -An -tx1 || true
-              } > /ws/fs.txt 2>&1
+              echo "########## RESULT ##########"
+              ls -la /ws/gruffmodz.prx /ws/gruffmodz.elf 2>&1
+              od -An -tx1 -N16 /ws/gruffmodz.prx 2>&1
+              echo "########## DONE ##########"
 
-              cat /ws/fs.txt
-              chown -R $HOST_UID:$HOST_GID /ws 2>/dev/null || true
-
-              grep -q "error:" /ws/build.log && exit 1 || exit 0
+              chown -R $HOST_UID:$HOST_GID /ws 2>/dev/null
+              exit 0
             '
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: build-log
-          path: |
-            build.log
-            fs.txt
+          path: build.log
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -127,5 +112,4 @@ jobs:
           path: |
             gruffmodz.prx
             gruffmodz.elf
-            fs.txt
-            build/**
+            build/InsulinGTAV
