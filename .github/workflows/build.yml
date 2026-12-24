@@ -53,7 +53,6 @@ jobs:
                 case "$f" in *InsulinGTAV.cpp) continue;; esac
                 sed -i "/#ifndef _GRUFF_NOTIF_H/,/#endif/d" "$f"
                 cat /tmp/notif.txt "$f" > /tmp/f.tmp && mv /tmp/f.tmp "$f"
-                echo "notif-reset $f"
               done
 
               sed -i "/^p$/d" /ws/src/InsulinGTAV.cpp
@@ -68,19 +67,22 @@ jobs:
               grep -n "error:" /ws/build.log | head -40
 
               echo "########## FSELF ##########"
-              CF=$(command -v create-fself || find / -name "create-fself" 2>/dev/null | head -1)
+              CF=$(ls "$OO_PS4_TOOLCHAIN/bin/linux/create-fself" /lib/OpenOrbisSDK/bin/linux/create-fself 2>/dev/null | head -1)
+              [ -z "$CF" ] && CF=$(find / -name "create-fself*" -type f 2>/dev/null | head -1)
               echo "CF=$CF"
+              ls -la "$CF" 2>/dev/null || true
               ELF=$(find /ws/build -maxdepth 1 -type f -name "InsulinGTAV" | head -1)
               echo "ELF=$ELF"
               if [ -n "$CF" ] && [ -n "$ELF" ]; then
-                $CF -in="$ELF" -out=/ws/build/gruffmodz.oelf --lib=/ws/gruffmodz.prx --paid 0x3800000000000011 || \
-                $CF -in="$ELF" -out=/ws/build/gruffmodz.oelf --lib=/ws/gruffmodz.prx
+                COPT=$(file "$CF" | grep -qi "ELF" && echo "" || echo "python3")
+                $COPT "$CF" -in="$ELF" -out=/ws/build/gruffmodz.oelf --lib=/ws/gruffmodz.prx --paid 0x3800000000000011 \
+                  || $COPT "$CF" -in="$ELF" --lib=/ws/gruffmodz.prx --paid 0x3800000000000011 \
+                  || $COPT "$CF" -in="$ELF" -out=/ws/gruffmodz.prx --lib=/ws/gruffmodz.prx
               fi
-              ls -la /ws/gruffmodz.prx 2>/dev/null || true
+              echo "---- prx ----"
+              ls -la /ws/gruffmodz.prx 2>/dev/null || echo "NO PRX"
               cp "$ELF" /ws/gruffmodz.elf 2>/dev/null || true
 
-              echo "########## FIND ##########"
-              find /ws/build -maxdepth 1 -type f | head -20
               echo "########## DONE ##########"
               chown -R $HOST_UID:$HOST_GID /ws/build /ws/build.log /ws/gruffmodz.prx /ws/gruffmodz.elf 2>/dev/null || true
 
