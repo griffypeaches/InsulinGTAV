@@ -25,15 +25,14 @@ jobs:
               git clone --depth 1 https://github.com/GoldHEN/GoldHEN_Plugins_SDK.git /tmp/gh
               cd /tmp/gh
               make -j$(nproc) || make -j$(nproc)
-              echo "--- sdk outputs ---"
-              find /tmp/gh -name "crtprx.o" -o -name "libGoldHEN_Hook.a"
-              CRT=$(find /tmp/gh -name crtprx.o | head -1)
-              HOOK=$(find /tmp/gh -name libGoldHEN_Hook.a | head -1)
-              test -n "$CRT" && cp "$CRT" "$OO_PS4_TOOLCHAIN/lib/"
-              test -n "$HOOK" && cp "$HOOK" "$OO_PS4_TOOLCHAIN/lib/"
+              cp /tmp/gh/build/crtprx.o "$OO_PS4_TOOLCHAIN/lib/"
+              cp /tmp/gh/libGoldHEN_Hook.a "$OO_PS4_TOOLCHAIN/lib/"
+
+              HDR=$(dirname $(find /tmp/gh -name "Common.h" | head -1))
+              echo "HDRDIR=$HDR"
               mkdir -p "$OO_PS4_TOOLCHAIN/include/GoldHEN"
-              find /tmp/gh -path "*include/GoldHEN*" -name "*.h" -exec cp {} "$OO_PS4_TOOLCHAIN/include/GoldHEN/" \;
-              ls -la "$OO_PS4_TOOLCHAIN/lib/crtprx.o" "$OO_PS4_TOOLCHAIN/lib/libGoldHEN_Hook.a" "$OO_PS4_TOOLCHAIN/include/GoldHEN/Common.h"
+              cp "$HDR"/*.h "$OO_PS4_TOOLCHAIN/include/GoldHEN/"
+              ls "$OO_PS4_TOOLCHAIN/include/GoldHEN"
 
               cd /ws
               cmake -B build -S . -G Ninja \
