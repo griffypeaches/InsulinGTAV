@@ -45,11 +45,12 @@ jobs:
                 sed -i -E "s/\[\]\(\)[[:space:]]*\{[[:space:]]*\}/\&_gruff_noop/g" "$f"
               done
 
-              printf "%s\n" "#ifndef _GRUFF_NOTIF_H" "#define _GRUFF_NOTIF_H" "enum { NotificationRequest = 0 };" "typedef struct {" "  int32_t type;" "  int32_t reqId;" "  int32_t targetId;" "  int32_t userAction;" "  int32_t useIconImageUri;" "  char message[1024];" "  char iconUri[1024];" "  int32_t unk;" "  char unk2[1024];" "} OrbisNotificationRequest;" "#endif" > /tmp/notif.txt
+              printf "%s\n" "#ifndef _GRUFF_NOTIF_H" "#define _GRUFF_NOTIF_H" "#include <stdint.h>" "enum { NotificationRequest = 0 };" "typedef struct {" "  int32_t type;" "  int32_t reqId;" "  int32_t targetId;" "  int32_t userAction;" "  int32_t useIconImageUri;" "  char message[1024];" "  char iconUri[1024];" "  int32_t unk;" "  char unk2[1024];" "} OrbisNotificationRequest;" "#endif" > /tmp/notif.txt
 
               for f in $(grep -rl "NotificationRequest" /ws/src 2>/dev/null); do
                 case "$f" in *InsulinGTAV.cpp) continue;; esac
                 grep -q "_GRUFF_NOTIF_H" "$f" && continue
+                sed -i "/_GRUFF_NOTIF_H/d" "$f"
                 cat /tmp/notif.txt "$f" > /tmp/f.tmp && mv /tmp/f.tmp "$f"
               done
 
