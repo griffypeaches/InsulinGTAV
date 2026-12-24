@@ -39,7 +39,9 @@ jobs:
                 sed -i "1i typedef unsigned short u_short; typedef unsigned int u_int; typedef unsigned char u_char; typedef unsigned long u_long;" "$KH"
               done
 
-              sed -i -E "s/void (sceKernelGetModuleList|sceKernelGetModuleInfo|sceKernelSendNotificationRequest)\(\);/void \1(...);/" /lib/OpenOrbisSDK/include/orbis/libkernel.h
+              # SDK declares these void with 0 args -> int, variadic
+              sed -i -E "s/void (sceKernelGetModuleList|sceKernelGetModuleInfo|sceKernelSendNotificationRequest)\(\);/int \1(...);/" /lib/OpenOrbisSDK/include/orbis/libkernel.h
+              grep -n "sceKernelGetModuleList\|sceKernelGetModuleInfo\|sceKernelSendNotificationRequest" /lib/OpenOrbisSDK/include/orbis/libkernel.h | head
 
               for f in $(grep -rl "\[\]()" /ws/src 2>/dev/null); do
                 printf "#ifndef _GRUFF_NOOP_DEFINED\n#define _GRUFF_NOOP_DEFINED\nstatic inline void _gruff_noop(){}\n#endif\n" > /tmp/hdr.txt
@@ -47,7 +49,7 @@ jobs:
                 sed -i -E "s/\[\]\(\)[[:space:]]*\{[[:space:]]*\}/\&_gruff_noop/g" "$f"
               done
 
-              printf "%s\n" "#ifndef _GRUFF_NOTIF_H" "#define _GRUFF_NOTIF_H" "#include <stdint.h>" "enum { NotificationRequest = 0 };" "typedef struct {" "  int32_t type;" "  int32_t reqId;" "  int32_t targetId;" "  int32_t userAction;" "  int32_t useIconImageUri;" "  char message[1024];" "  char iconUri[1024];" "  int32_t unk;" "  char unk2[1024];" "} OrbisNotificationRequest;" "#endif" > /tmp/notif.txt
+              printf "%s\n" "#ifndef _GRUFF_NOTIF_H" "#define _GRUFF_NOTIF_H" "#include <stdint.h>" "extern \"C\" void sceKernelDebugOutText(int, const char*);" "enum { NotificationRequest = 0 };" "typedef struct {" "  int32_t type;" "  int32_t reqId;" "  int32_t targetId;" "  int32_t userAction;" "  int32_t useIconImageUri;" "  char message[1024];" "  char iconUri[1024];" "  int32_t unk;" "  char unk2[1024];" "} OrbisNotificationRequest;" "#endif" > /tmp/notif.txt
 
               for f in $(grep -rl "NotificationRequest" /ws/src 2>/dev/null); do
                 case "$f" in *InsulinGTAV.cpp) continue;; esac
@@ -66,8 +68,6 @@ jobs:
 
               echo "########## ERRORS ##########"
               grep -n "error:" /ws/build.log | head -40
-              echo "########## FILES ##########"
-              grep -B3 "error:" /ws/build.log | grep -o "/ws/src[^:]*" | sort -u | head -20
               echo "########## FIND ##########"
               find /ws/build -type f \( -name "*.prx" -o -name "*.elf" -o -name "*.oelf" \) | head -20
               echo "########## DONE ##########"
