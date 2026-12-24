@@ -35,12 +35,10 @@ jobs:
               mkdir -p "$OO_PS4_TOOLCHAIN/include/GoldHEN"
               cp "$HDR"/*.h "$OO_PS4_TOOLCHAIN/include/GoldHEN/"
 
-              # patch the REAL kernel.h, wherever the SDK lives
               for KH in $(find / -name "kernel.h" -path "*orbis*" 2>/dev/null); do
                 echo "patching $KH"
-                grep -q "u_short" "$KH" || \
-                  sed -i "1i #ifndef _BSD_TYPES_DEFINED_\n#define _BSD_TYPES_DEFINED_\ntypedef unsigned short u_short; typedef unsigned int u_int; typedef unsigned char u_char; typedef unsigned long u_long;\n#endif" "$KH"
-                head -8 "$KH"
+                sed -i "1i typedef unsigned short u_short; typedef unsigned int u_int; typedef unsigned char u_char; typedef unsigned long u_long;" "$KH"
+                head -3 "$KH"
               done
 
               cd /ws
