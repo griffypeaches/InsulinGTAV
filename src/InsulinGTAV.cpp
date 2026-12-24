@@ -17,7 +17,6 @@
 #define PLUGIN_NAME    "scruff mcgruff"
 #define PLUGIN_VERSION "1.00"
 
-// GoldHEN reads these to list the plugin.
 #define attr_public __attribute__((visibility("default")))
 
 attr_public const char *g_pluginName    = PLUGIN_NAME;
@@ -25,7 +24,6 @@ attr_public const char *g_pluginDesc    = "Ozark menu-base port";
 attr_public const char *g_pluginAuth    = "unknown";
 attr_public const char *g_pluginVersion = PLUGIN_VERSION;
 
-// joaat("insulin"), computed offline. GET_HASH_KEY must reproduce it.
 #define SMOKE_STRING   "insulin"
 #define SMOKE_EXPECTED 0x0669D57Fu
 
@@ -33,6 +31,20 @@ attr_public const char *g_pluginVersion = PLUGIN_VERSION;
 #define ORBIS_O_WRONLY 0x0001
 #define ORBIS_O_APPEND 0x0008
 #define ORBIS_O_CREAT  0x0200
+
+enum { NotificationRequest = 0 };
+
+typedef struct {
+    int32_t type;
+    int32_t reqId;
+    int32_t targetId;
+    int32_t userAction;
+    int32_t useIconImageUri;
+    char message[1024];
+    char iconUri[1024];
+    int32_t unk;
+    char unk2[1024];
+} OrbisNotificationRequest;
 
 static void log_line(const char *msg)
 {
@@ -58,7 +70,6 @@ static void notify(const char *msg)
     sceKernelSendNotificationRequest(0, &req, sizeof(req), 0);
 }
 
-// M0: base resolution + native ABI (GET_HASH_KEY) + mini-STL, all at once.
 static void run_smoke_test()
 {
     Hash h = native::get_hash_key(SMOKE_STRING);
@@ -96,11 +107,6 @@ int module_start(size_t argc, const void *argp)
         return 0;
     }
 
-    platform::klogf("BUILD=sound-1 module_start base=0x%llx",
-                    (unsigned long long)rage::invoker::g_eboot_base);
-    platform::logf("Boot", "BUILD=sound-1 " __DATE__ " " __TIME__ " base=0x%llx",
-                   (unsigned long long)rage::invoker::g_eboot_base);
-
     bool guard_ok = rage::heap_guard::install();
     notify(guard_ok ? "heap guard installed"
                     : "heap guard FAILED (PS-button crash may persist)");
@@ -117,7 +123,7 @@ int module_start(size_t argc, const void *argp)
     }
 
     OrbisPthread thr;
-    if (scePthreadCreate(&thr, NULL, worker, NULL, "insulingtav_test") == 0)
+    if (scePthreadCreate(&thr, NULL, (void *)worker, NULL, "insulingtav_test") == 0)
         scePthreadDetach(thr);
 
     return 0;
@@ -133,3 +139,4 @@ int module_stop(size_t argc, const void *argp)
 }
 
 }
+p
