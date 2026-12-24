@@ -45,6 +45,21 @@ jobs:
                 sed -i -E "s/\[\]\(\)[[:space:]]*\{[[:space:]]*\}/\&_gruff_noop/g" "$f"
               done
 
+              # NotificationRequest enum into every file that uses it
+              for f in $(grep -rl "NotificationRequest" /ws/src 2>/dev/null); do
+                grep -q "NotificationRequest = 0" "$f" && continue
+                echo "notif-enum $f"
+                printf "#ifndef _GRUFF_NOTIF_DEFINED\n#define _GRUFF_NOTIF_DEFINED\nenum { NotificationRequest = 0 };\n#endif\n" > /tmp/n.txt
+                cat /tmp/n.txt "$f" > /tmp/f.tmp && mv /tmp/f.tmp "$f"
+              done
+
+              echo "=== SDK DECLS ==="
+              grep -rn "sceKernelGetModuleList\|sceKernelGetModuleInfo" /lib/OpenOrbisSDK/include/orbis/ | head -20
+              echo "=== CALLS system_ui.cpp ==="
+              sed -n "25,45p" /ws/src/platform/system_ui.cpp
+              echo "=== CALLS invoker.cpp ==="
+              sed -n "8,25p" /ws/src/rage/invoker/invoker.cpp
+
               cd /ws
               cmake -B build -S . -G Ninja \
                 -DCMAKE_TOOLCHAIN_FILE=/ws/cmake/oo-ps4-toolchain.cmake
@@ -53,8 +68,6 @@ jobs:
               echo ""
               echo "############ ERRORS ############"
               grep -n "error:" /tmp/build.log | head -80
-              echo "############ ERROR FILES ############"
-              grep -B2 "error:" /tmp/build.log | grep -o "/ws/src[^:]*" | sort -u
               echo "############ PRX ############"
               find build -iname "*.prx" -o -iname "*.elf"
               chown -R $HOST_UID:$HOST_GID build
@@ -67,11 +80,3 @@ jobs:
         with:
           name: build-log
           path: /tmp/build.log
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: gruffmodz
-          path: |
-            build/**
-            **/*.prx
