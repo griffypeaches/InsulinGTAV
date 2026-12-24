@@ -45,20 +45,31 @@ jobs:
                 sed -i -E "s/\[\]\(\)[[:space:]]*\{[[:space:]]*\}/\&_gruff_noop/g" "$f"
               done
 
-              # NotificationRequest enum into every file that uses it
-              for f in $(grep -rl "NotificationRequest" /ws/src 2>/dev/null); do
-                grep -q "NotificationRequest = 0" "$f" && continue
-                echo "notif-enum $f"
-                printf "#ifndef _GRUFF_NOTIF_DEFINED\n#define _GRUFF_NOTIF_DEFINED\nenum { NotificationRequest = 0 };\n#endif\n" > /tmp/n.txt
-                cat /tmp/n.txt "$f" > /tmp/f.tmp && mv /tmp/f.tmp "$f"
-              done
+              # enum + notification struct into every file that uses them
+              cat > /tmp/notif.txt <<EOF
+              #ifndef _GRUFF_NOTIF_H
+              #define _GRUFF_NOTIF_H
+              enum { NotificationRequest = 0 };
+              typedef struct {
+                  int32_t type;
+                  int32_t reqId;
+                  int32_t targetId;
+                  int32_t userAction;
+                  int32_t useIconImageUri;
+                  char message[1024];
+                  char iconUri[1024];
+                  int32_t unk;
+                  char unk2[1024];
+              } OrbisNotificationRequest;
+              #endif
+              EOF
 
-              echo "=== SDK DECLS ==="
-              grep -rn "sceKernelGetModuleList\|sceKernelGetModuleInfo" /lib/OpenOrbisSDK/include/orbis/ | head -20
-              echo "=== CALLS system_ui.cpp ==="
-              sed -n "25,45p" /ws/src/platform/system_ui.cpp
-              echo "=== CALLS invoker.cpp ==="
-              sed -n "8,25p" /ws/src/rage/invoker/invoker.cpp
+              for f in $(grep -rl "NotificationRequest" /ws/src 2>/dev/null); do
+                case "$f" in *InsulinGTAV.cpp) continue;; esac
+                echo "notif-fix $f"
+                grep -q "_GRUFF_NOTIF_H" "$f" && continue
+                cat /tmp/notif.txt "$f" > /tmp/f.tmp && mv /tmp/f.tmp "$f"
+              done
 
               cd /ws
               cmake -B build -S . -G Ninja \
@@ -67,7 +78,13 @@ jobs:
 
               echo ""
               echo "############ ERRORS ############"
-              grep -n "error:" /tmp/build.log | head -80
+              grep -n "error:" /tmp/build.log | head -40
+              echo "############ SDK DECLS ############"
+              grep -rn "sceKernelGetModuleList\|sceKernelGetModuleInfo" /lib/OpenOrbisSDK/include/ | head -8
+              echo "############ system_ui.cpp 26-42 ############"
+              sed -n "26,42p" /ws/src/platform/system_ui.cpp
+              echo "############ invoker.cpp 12-20 ############"
+              sed -n "12,20p" /ws/src/rage/invoker/invoker.cpp
               echo "############ PRX ############"
               find build -iname "*.prx" -o -iname "*.elf"
               chown -R $HOST_UID:$HOST_GID build
