@@ -19,16 +19,14 @@ jobs:
               cmake -B build -S . -G Ninja \
                 -DCMAKE_TOOLCHAIN_FILE=cmake/oo-ps4-toolchain.cmake
               cmake --build build -v
-              ls -la build
+              echo "=== PRX FOUND ==="
+              find build -iname "*.prx" -o -iname "*.elf"
               chown -R $HOST_UID:$HOST_GID build
             '
-
-      - name: rename to gruffmodz
-        run: |
-          mv build/*.prx build/gruffmodz.prx || true
-          ls -la build
 
       - uses: actions/upload-artifact@v4
         with:
           name: gruffmodz
-          path: build/gruffmodz.prx
+          path: |
+            build/**
+            **/*.prx
