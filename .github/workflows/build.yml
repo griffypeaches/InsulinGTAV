@@ -21,8 +21,6 @@ jobs:
               for d in bits sys gnu; do
                 [ -e /usr/include/$d ] || ln -s /usr/include/x86_64-linux-gnu/$d /usr/include/$d
               done
-              ls -d /usr/include/bits/libc-header-start.h
-              which llvm-ar || ls /usr/bin/llvm-ar*
 
               wget -q -O /tmp/cmake.tgz https://github.com/Kitware/CMake/releases/download/v3.28.3/cmake-3.28.3-linux-x86_64.tar.gz
               mkdir -p /opt/cmake && tar xzf /tmp/cmake.tgz -C /opt/cmake --strip-components=1
@@ -37,9 +35,13 @@ jobs:
               mkdir -p "$OO_PS4_TOOLCHAIN/include/GoldHEN"
               cp "$HDR"/*.h "$OO_PS4_TOOLCHAIN/include/GoldHEN/"
 
-              KH="$OO_PS4_TOOLCHAIN/include/orbis/_types/kernel.h"
-              grep -q "u_short" "$KH" || \
-                sed -i "1i typedef unsigned short u_short; typedef unsigned int u_int; typedef unsigned char u_char; typedef unsigned long u_long;" "$KH"
+              # patch the REAL kernel.h, wherever the SDK lives
+              for KH in $(find / -name "kernel.h" -path "*orbis*" 2>/dev/null); do
+                echo "patching $KH"
+                grep -q "u_short" "$KH" || \
+                  sed -i "1i #ifndef _BSD_TYPES_DEFINED_\n#define _BSD_TYPES_DEFINED_\ntypedef unsigned short u_short; typedef unsigned int u_int; typedef unsigned char u_char; typedef unsigned long u_long;\n#endif" "$KH"
+                head -8 "$KH"
+              done
 
               cd /ws
               cmake -B build -S . -G Ninja \
