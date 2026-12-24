@@ -39,9 +39,7 @@ jobs:
                 sed -i "1i typedef unsigned short u_short; typedef unsigned int u_int; typedef unsigned char u_char; typedef unsigned long u_long;" "$KH"
               done
 
-              # SDK declares these void with 0 args -> int, variadic
               sed -i -E "s/void (sceKernelGetModuleList|sceKernelGetModuleInfo|sceKernelSendNotificationRequest)\(\);/int \1(...);/" /lib/OpenOrbisSDK/include/orbis/libkernel.h
-              grep -n "sceKernelGetModuleList\|sceKernelGetModuleInfo\|sceKernelSendNotificationRequest" /lib/OpenOrbisSDK/include/orbis/libkernel.h | head
 
               for f in $(grep -rl "\[\]()" /ws/src 2>/dev/null); do
                 printf "#ifndef _GRUFF_NOOP_DEFINED\n#define _GRUFF_NOOP_DEFINED\nstatic inline void _gruff_noop(){}\n#endif\n" > /tmp/hdr.txt
@@ -68,10 +66,23 @@ jobs:
 
               echo "########## ERRORS ##########"
               grep -n "error:" /ws/build.log | head -40
+
+              echo "########## FSELF ##########"
+              CF=$(command -v create-fself || find / -name "create-fself" 2>/dev/null | head -1)
+              echo "CF=$CF"
+              ELF=$(find /ws/build -maxdepth 1 -type f -name "InsulinGTAV" | head -1)
+              echo "ELF=$ELF"
+              if [ -n "$CF" ] && [ -n "$ELF" ]; then
+                $CF -in="$ELF" -out=/ws/build/gruffmodz.oelf --lib=/ws/gruffmodz.prx --paid 0x3800000000000011 || \
+                $CF -in="$ELF" -out=/ws/build/gruffmodz.oelf --lib=/ws/gruffmodz.prx
+              fi
+              ls -la /ws/gruffmodz.prx 2>/dev/null || true
+              cp "$ELF" /ws/gruffmodz.elf 2>/dev/null || true
+
               echo "########## FIND ##########"
-              find /ws/build -type f \( -name "*.prx" -o -name "*.elf" -o -name "*.oelf" \) | head -20
+              find /ws/build -maxdepth 1 -type f | head -20
               echo "########## DONE ##########"
-              chown -R $HOST_UID:$HOST_GID /ws/build /ws/build.log
+              chown -R $HOST_UID:$HOST_GID /ws/build /ws/build.log /ws/gruffmodz.prx /ws/gruffmodz.elf 2>/dev/null || true
 
               grep -q "error:" /ws/build.log && exit 1 || exit 0
             '
@@ -87,6 +98,6 @@ jobs:
         with:
           name: gruffmodz
           path: |
+            gruffmodz.prx
+            gruffmodz.elf
             build/**
-            **/*.prx
-            **/*.elf
