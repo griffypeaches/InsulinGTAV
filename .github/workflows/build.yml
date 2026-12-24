@@ -66,25 +66,40 @@ jobs:
               echo "########## ERRORS ##########"
               grep -n "error:" /ws/build.log | head -40
 
-              echo "########## FSELF ##########"
-              CF=$(ls "$OO_PS4_TOOLCHAIN/bin/linux/create-fself" /lib/OpenOrbisSDK/bin/linux/create-fself 2>/dev/null | head -1)
-              [ -z "$CF" ] && CF=$(find / -name "create-fself*" -type f 2>/dev/null | head -1)
+              echo "########## TOOLCHAIN ##########"
+              echo "OO=$OO_PS4_TOOLCHAIN"
+              ls "$OO_PS4_TOOLCHAIN/bin/linux" 2>/dev/null || true
+              ls /lib/OpenOrbisSDK/bin 2>/dev/null || true
+
+              echo "########## GET FSELF TOOL ##########"
+              CF=$(find / -name "create-fself*" -type f 2>/dev/null | head -1)
+              if [ -z "$CF" ]; then
+                git clone --depth 1 https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain.git /tmp/oo 2>/dev/null || true
+                CF=$(find /tmp/oo -name "create-fself*" -type f 2>/dev/null | head -1)
+              fi
               echo "CF=$CF"
-              ls -la "$CF" 2>/dev/null || true
+              [ -n "$CF" ] && chmod +x "$CF"
               ELF=$(find /ws/build -maxdepth 1 -type f -name "InsulinGTAV" | head -1)
               echo "ELF=$ELF"
+              file "$CF" 2>/dev/null || true
+
+              echo "########## FSELF HELP ##########"
+              [ -n "$CF" ] && ( "$CF" --help 2>&1 | head -15 || "$CF" 2>&1 | head -15 || true )
+
+              echo "########## FSELF RUN ##########"
               if [ -n "$CF" ] && [ -n "$ELF" ]; then
-                COPT=$(file "$CF" | grep -qi "ELF" && echo "" || echo "python3")
-                $COPT "$CF" -in="$ELF" -out=/ws/build/gruffmodz.oelf --lib=/ws/gruffmodz.prx --paid 0x3800000000000011 \
-                  || $COPT "$CF" -in="$ELF" --lib=/ws/gruffmodz.prx --paid 0x3800000000000011 \
-                  || $COPT "$CF" -in="$ELF" -out=/ws/gruffmodz.prx --lib=/ws/gruffmodz.prx
+                "$CF" -in="$ELF" -out=/ws/gruffmodz.oelf --lib=/ws/gruffmodz.prx --paid=0x3800000000000011 2>&1 | head -5 || true
+                [ -f /ws/gruffmodz.prx ] || "$CF" -in="$ELF" -out=/ws/gruffmodz.prx --lib --paid=0x3800000000000011 2>&1 | head -5 || true
+                [ -f /ws/gruffmodz.prx ] || "$CF" -in="$ELF" -out=/ws/gruffmodz.prx 2>&1 | head -5 || true
+                [ -f /ws/gruffmodz.prx ] || "$CF" --out=/ws/gruffmodz.prx --in="$ELF" --lib 2>&1 | head -5 || true
               fi
-              echo "---- prx ----"
-              ls -la /ws/gruffmodz.prx 2>/dev/null || echo "NO PRX"
+
+              echo "########## RESULT ##########"
+              ls -la /ws/gruffmodz.prx /ws/gruffmodz.oelf 2>/dev/null || echo "NO PRX"
               cp "$ELF" /ws/gruffmodz.elf 2>/dev/null || true
 
               echo "########## DONE ##########"
-              chown -R $HOST_UID:$HOST_GID /ws/build /ws/build.log /ws/gruffmodz.prx /ws/gruffmodz.elf 2>/dev/null || true
+              chown -R $HOST_UID:$HOST_GID /ws 2>/dev/null || true
 
               grep -q "error:" /ws/build.log && exit 1 || exit 0
             '
@@ -102,4 +117,5 @@ jobs:
           path: |
             gruffmodz.prx
             gruffmodz.elf
+            gruffmodz.oelf
             build/**
