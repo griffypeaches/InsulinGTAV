@@ -14,12 +14,18 @@ jobs:
             -e HOST_UID=$(id -u) -e HOST_GID=$(id -g) \
             -v "$PWD":/ws -w /ws \
             openorbisofficial/toolchain:latest bash -c '
+              set -e
               apt-get update -qq
-              apt-get install -y -qq cmake ninja-build
+              apt-get install -y -qq ninja-build wget
+              wget -q -O /tmp/cmake.tgz https://github.com/Kitware/CMake/releases/download/v3.28.3/cmake-3.28.3-linux-x86_64.tar.gz
+              mkdir -p /opt/cmake
+              tar xzf /tmp/cmake.tgz -C /opt/cmake --strip-components=1
+              export PATH=/opt/cmake/bin:$PATH
+              cmake --version
               cmake -B build -S . -G Ninja \
-                -DCMAKE_TOOLCHAIN_FILE=cmake/oo-ps4-toolchain.cmake
+                -DCMAKE_TOOLCHAIN_FILE=/ws/cmake/oo-ps4-toolchain.cmake
               cmake --build build -v
-              echo "=== PRX FOUND ==="
+              echo "=== OUTPUT ==="
               find build -iname "*.prx" -o -iname "*.elf"
               chown -R $HOST_UID:$HOST_GID build
             '
