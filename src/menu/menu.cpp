@@ -3,27 +3,11 @@
 #include "menu/base/renderer.h"
 #include "global/ui_vars.h"
 #include "game/player_valid.h"
+#include "menu/base/util/input.h"
 #include <stdio.h>
 #include <string.h>
 
 namespace gruff {
-
-extern "C" {
-  int scePadGetHandle(int userId, int type, int index);
-  int scePadReadState(int handle, void* data);
-}
-
-static unsigned int pad_mask() {
-    static int h = -2;
-    if (h == -2) h = scePadGetHandle(0, 0, 0);
-    if (h < 0) return 0;
-    unsigned char buf[64];
-    memset(buf, 0, sizeof buf);
-    if (scePadReadState(h, buf) != 0) return 0;
-    unsigned int buttons = 0;
-    memcpy(&buttons, buf, 4);
-    return buttons;
-}
 
 static inline float NX(float x) { return x / 1920.f; }
 static inline float NY(float y) { return y / 1080.f; }
@@ -182,35 +166,31 @@ static const char* kPg[8] = {
 };
 static const int kIt[8] = { 7, 1, 15, 5, 5, 8, 8, 9 };
 
-#define B_UP 0x0010
-#define B_RT 0x0020
-#define B_DN 0x0040
-#define B_LT 0x0080
-#define B_L1 0x0100
-#define B_CI 0x2000
-#define B_X  0x4000
-
-static unsigned int gPrev = 0;
-static inline bool hit(unsigned int b) { return (pad_mask() & ~gPrev) & b; }
-static inline bool hold(unsigned int b) { return (pad_mask() & b) != 0; }
+// pad via Insulin's control-native input layer (already linked)
+static inline bool hit_open() { return menu::input::is_open_bind_pressed(); }
+static inline bool hit_ok()   { return menu::input::is_option_pressed(); }
+static inline bool hit_lt()   { return menu::input::is_left_just_pressed(); }
+static inline bool hit_rt()   { return menu::input::is_right_just_pressed(); }
+static inline bool hit_up()   { return menu::input::is_just_pressed(false, 0x26); }
+static inline bool hit_dn()   { return menu::input::is_just_pressed(false, 0x28); }
 
 static void input() {
-    if (hit(B_L1) && hold(B_CI)) { S.open = !S.open; return; }
+    if (hit_open()) { S.open = !S.open; return; }
     if (!S.open) return;
 
     int n = kIt[S.page];
     int s = S.sel[S.page];
 
-    if (hit(B_DN)) { s = (s + 1) % n; S.sel[S.page] = s; }
-    if (hit(B_UP)) { s = (s + n - 1) % n; S.sel[S.page] = s; }
-    if (hit(B_RT)) S.page = (S.page + 1) % 8;
-    if (hit(B_LT)) S.page = (S.page + 7) % 8;
+    if (hit_dn()) { s = (s + 1) % n; S.sel[S.page] = s; }
+    if (hit_up()) { s = (s + n - 1) % n; S.sel[S.page] = s; }
+    if (hit_rt()) S.page = (S.page + 1) % 8;
+    if (hit_lt()) S.page = (S.page + 7) % 8;
 
-    bool ok = hit(B_X);
+    bool ok = hit_ok();
 
     if (S.page == 1) {
-        if (hit(B_DN)) S.spIdx = (S.spIdx + 1) % kVN;
-        if (hit(B_UP)) S.spIdx = (S.spIdx + kVN - 1) % kVN;
+        if (hit_dn()) S.spIdx = (S.spIdx + 1) % kVN;
+        if (hit_up()) S.spIdx = (S.spIdx + kVN - 1) % kVN;
         return;
     }
     if (!ok) return;
@@ -380,9 +360,8 @@ static void draw() {
 void init() { S.open = true; S.page = 0; }
 
 void tick() {
-    unsigned int p = pad_mask();
+    menu::input::update();   // required: Insulin's input layer must tick for the pad reads
     input();
-    gPrev = p;
     if (game::player_valid()) draw();
 }
 
